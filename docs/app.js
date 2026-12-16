@@ -149,6 +149,7 @@
       f.push(`from-pub-date:${lo}`, `until-pub-date:${hi}`);
     }
     if ($("#f-type").value && CR_TYPES[$("#f-type").value]) f.push(`type:${CR_TYPES[$("#f-type").value]}`);
+    else f.push("type:journal-article", "type:proceedings-article");   // research papers only by default
     if (f.length) p.filter = f.join(",");
     const sort = $("#f-sort").value;
     if (sort === "cited_by_count:desc") { p.sort = "is-referenced-by-count"; p.order = "desc"; }
@@ -164,7 +165,9 @@
       d = await crossref("works", simple);
     }
     const msg = (d || {}).message || {};
-    let items = (msg.items || []).map(flattenCrossref);
+    const JUNK = /^(front matter|back matter|table of contents|index|editorial board|title page|cover|copyright|contents|committee|organizing committee|program committee|reviewers?)\b/i;
+    let items = (msg.items || []).map(flattenCrossref)
+      .filter((x) => x.title && x.title !== "(بلا عنوان)" && x.title.length > 8 && !JUNK.test(x.title) && !/committee$/i.test(x.title));
     const minC = parseInt($("#f-cites").value, 10);
     if (minC > 0) items = items.filter((x) => x.cites >= minC);
     const skipped = [];
