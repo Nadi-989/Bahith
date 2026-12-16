@@ -388,8 +388,3 @@ a.btn-quiet { text-decoration: none; display: inline-flex; align-items: center; 
 .btn-del { color: #a3271f; border-color: #e3b7b3; }
 .btn-del:hover { color: #fff; background: #a3271f; border-color: #a3271f; }
 .saved-tools { margin: 10px 0 0; }
-
-.about-motto { margin: 32px 0 0; max-width: 820px; padding: 18px 22px; border-right: 4px solid var(--ochre); background: #fbf6ea; border-radius: 6px; }
-.about-motto p { margin: 4px 0; color: var(--ink); }
-.about-motto .motto-main { font-weight: 700; font-size: var(--step-1); color: var(--lapis); }
-.about-motto .motto-dua { color: var(--ink-soft); }
