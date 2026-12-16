@@ -11,7 +11,7 @@ window.DEVELOPER = {
   created: "16 كانون الأول 2026",   // تاريخ الإنشاء
   email: "",
   links: [
-    { label: "Scopus", url: "" },
+    { label: "Scopus", url: "https://www.scopus.com/authid/detail.uri?authorId=57217310065" },
     { label: "Google Scholar", url: "https://scholar.google.com/citations?user=icdQ0osAAAAJ&hl=en" },
     { label: "ORCID", url: "" },
     { label: "ResearchGate", url: "" },
