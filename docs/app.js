@@ -236,6 +236,34 @@
     return [];
   }
 
+  // SCImago (SJR) data bundled with the site, used when there is no working Scopus key.
+  let SJR = null, sjrLoading = null;
+  function loadScimago() {
+    if (SJR) return Promise.resolve(SJR);
+    if (!sjrLoading) sjrLoading = fetch("scimago-2025.json").then((r) => r.json()).then((d) => (SJR = d)).catch(() => { sjrLoading = null; return null; });
+    return sjrLoading;
+  }
+  function parseCats(str) {
+    return String(str || "").split(";").map((c) => c.trim()).filter(Boolean).map((c) => {
+      const m = c.match(/^(.*)\s\((Q[1-4])\)$/);
+      return m ? { subject: m[1], q: m[2] } : { subject: c, q: "" };
+    });
+  }
+  function sjrInfo(issns) {
+    if (!SJR) return null;
+    for (const i of issns) {
+      const k = String(i).replace(/-/g, "").toUpperCase();
+      if (k in SJR.i) {
+        const j = SJR.j[SJR.i[k]];
+        const cats = parseCats(j[3]);
+        const best = cats.filter((c) => c.q).sort((a, b) => a.q.localeCompare(b.q))[0] || (j[2] ? { subject: "", q: j[2] } : null);
+        return { src: "sjr", inScopus: true, title: j[0], sjr: j[1], best, cats, sid: j[4], year: SJR.year };
+      }
+    }
+    return { src: "sjr", inScopus: false, year: SJR.year };
+  }
+  const scopusMode = () => !!getKey() && !state.journalBlocked;
+
   // journal cache: ISSN -> {t, d}
   function cacheGet(issn) {
     const c = store.get("journals", {})[issn];
@@ -407,14 +435,17 @@
     const k = journalKey(item);
     if (k in state.journals) return state.journals[k] ? { status: "done", d: state.journals[k] } : { status: "wait" };
     for (const i of item.issns) { const c = cacheGet(i); if (c) { state.journals[k] = c; return { status: "done", d: c }; } }
-    return { status: state.journalBlocked ? "blocked" : getKey() ? "wait" : "nokey" };
+    if (scopusMode()) return { status: "wait" };
+    if (!SJR) return { status: "wait" };
+    return { status: "done", d: sjrInfo(item.issns) };
   }
 
   function queueJournals(items) {
     if (!getKey() || state.journalBlocked) {
-      if (!getKey() && items.length && !$("#notices .nokey")) {
-        notice('لمعرفة هل مجلة كل ورقة في سكوبس وما ربعها، <a href="#key">أضف مفتاح سكوبس المجاني</a> (ثلاث خطوات).', "nokey");
+      if (items.length && !$("#notices .nokey")) {
+        notice('الأرباع المعروضة حسب تصنيف SCImago (SJR 2025). لربع CiteScore الرسمي من سكوبس، <a href="#key">أضف مفتاح سكوبس المجاني</a>.', "nokey");
       }
+      loadScimago().then(() => renderResults());
       return;
     }
     for (const it of items) {
@@ -471,6 +502,11 @@
     if (j.status === "nokey" || j.status === "blocked") return `<div class="tile out" title="أضف مفتاح سكوبس">—</div>`;
     if (j.status === "wait") return `<div class="tile wait" title="جارٍ فحص المجلة"><span class="spinner"></span></div>`;
     const d = j.d;
+    if (d.src === "sjr") {
+      if (!d.inScopus) return `<div class="tile out" title="غير موجودة في تصنيف SCImago ${d.year}">غير<br>مصنفة</div>`;
+      if (d.best && d.best.q) return `<div class="tile ${d.best.q.toLowerCase()}" title="SJR ${d.year}${d.best.subject ? " — " + esc(d.best.subject) : ""}">${d.best.q}<small>SJR</small></div>`;
+      return `<div class="tile in" title="مصنفة في SCImago">SJR</div>`;
+    }
     if (d.inScopus === null) return `<div class="tile out" title="تعذّر الفحص">؟</div>`;
     if (!d.inScopus) return `<div class="tile out" title="المجلة غير موجودة في سكوبس">ليست في<br>سكوبس</div>`;
     if (d.best && d.best.q) return `<div class="tile ${d.best.q.toLowerCase()}" title="${esc(d.best.subject)} — المئين ${esc(d.best.percentile)}">${d.best.q}<small>سكوبس</small></div>`;
@@ -494,7 +530,7 @@
           <div class="meta">
             <span class="pill">${num(item.cites)} اقتباس</span>
             ${item.oa ? `<span class="pill oa">وصول مفتوح</span>` : ""}
-            ${inSc ? `<span class="pill sc">مجلة في سكوبس${j.d.citescore ? " | CiteScore " + esc(j.d.citescore) : ""}</span>` : ""}
+            ${inSc ? (j.d.src === "sjr" ? `<span class="pill sc">SJR ${j.d.year}: ${esc(j.d.sjr ?? "—")}</span>` : `<span class="pill sc">مجلة في سكوبس${j.d.citescore ? " | CiteScore " + esc(j.d.citescore) : ""}</span>`) : ""}
             ${item.type && item.type !== "article" ? `<span class="pill">${esc(TYPE_AR[item.type] || item.type)}</span>` : ""}
           </div>
           <div class="actions">
@@ -591,7 +627,7 @@
     const row = (label, n, color) => `<div class="qrow"><b style="background:${color}">${label}</b><span class="track"><i style="width:${(n / checked) * 100}%;background:${color}"></i></span><span>${n}</span></div>`;
     box.innerHTML = row("Q1", qc.Q1, "var(--q1)") + row("Q2", qc.Q2, "var(--q2)") + row("Q3", qc.Q3, "var(--q3)") + row("Q4", qc.Q4, "var(--q4)") +
       (qc.in ? row("✓", qc.in, "var(--lapis)") : "") + row("✗", qc.out, "#aab2c3") +
-      `<p class="hint" style="margin:6px 0 0">✓ في سكوبس دون ربع معروف، ✗ ليست في سكوبس</p>`;
+      `<p class="hint" style="margin:6px 0 0">${scopusMode() ? "حسب CiteScore من سكوبس. ✓ في سكوبس دون ربع معروف، ✗ ليست في سكوبس" : "حسب SCImago (SJR 2025). ✓ مصنفة دون ربع، ✗ غير مصنفة"}</p>`;
   }
 
   // per-result actions (delegated)
@@ -672,9 +708,11 @@
         "Publisher": it.publisher, "ISSN": it.issns.join("; "), "Volume": it.volume, "Issue": it.issue,
         "Pages": it.pages, "Type": it.type, "Citations (OpenAlex)": it.cites, "DOI": it.doi,
         "Open access": it.oa ? "Yes" : "No", "Full text link": it.oaUrl,
-        "Journal in Scopus": d ? (d.inScopus ? "Yes" : d.inScopus === false ? "No" : "") : "",
+        "Journal in Scopus": d ? (d.inScopus ? "Yes" : d.inScopus === false ? (d.src === "sjr" ? "Not ranked in SCImago" : "No") : "") : "",
         "Best quartile": d && d.best ? d.best.q : "", "Best subject": d && d.best ? d.best.subject : "",
         "CiteScore": d ? d.citescore || "" : "",
+        "SJR": d && d.src === "sjr" ? d.sjr ?? "" : "",
+        "Quartile source": d ? (d.src === "sjr" ? `SCImago SJR ${d.year}` : "Scopus CiteScore") : "",
         "Affiliations": it.affiliations.join("; "), "Countries": it.countries.join("; "),
         "Abstract": it.abstract,
       };
@@ -775,7 +813,26 @@
         html += `<p class="notice error">${esc(err.message)}</p>`;
       }
     } else {
-      html += `<p class="notice">لمعرفة هل المجلة في سكوبس وما ربعها، <a href="#key">أضف مفتاح سكوبس المجاني</a>. معلومات OpenAlex المفتوحة تظهر أدناه.</p>`;
+      html += `<p class="notice">تظهر هنا بيانات SCImago المفتوحة. لـ CiteScore وربع سكوبس الرسمي، <a href="#key">أضف مفتاح سكوبس المجاني</a>.</p>`;
+    }
+    // SCImago (SJR) card: always shown; the only quartile source when there is no key
+    const sj = await loadScimago();
+    if (sj) {
+      let matches = [];
+      if (issn) { const x = sjrInfo([issn]); if (x && x.inScopus) matches = [x]; }
+      else if (scList && scList.length) { const x = sjrInfo([scList[0].issn, scList[0].eissn].filter(Boolean)); if (x && x.inScopus) matches = [x]; }
+      else {
+        const t = title.toLowerCase();
+        const hits = [];
+        for (let n = 0; n < sj.j.length && hits.length < 5; n++) if (sj.j[n][0].toLowerCase().includes(t)) hits.push(n);
+        const exact = hits.find((n) => sj.j[n][0].toLowerCase() === t);
+        const order = exact !== undefined ? [exact, ...hits.filter((n) => n !== exact)] : hits;
+        const byIdx = {};
+        for (const [k, v] of Object.entries(sj.i)) if (order.includes(v) && !(v in byIdx)) byIdx[v] = k;
+        matches = order.map((n) => sjrInfo([byIdx[n]])).filter((x) => x && x.inScopus);
+      }
+      if (matches.length) html += matches.slice(0, 3).map(sjrCard).join("");
+      else if (!getKey()) html += `<div class="journal-card"><div class="journal-head"><div class="tile out">غير<br>مصنفة</div><div><h3>لم نجد هذه المجلة في تصنيف SCImago ${sj.year}</h3><p>${issn ? "تأكد من رقم ISSN، وجرّب الرقم الإلكتروني (e-ISSN) أيضاً. وقد تكون المجلة غير مفهرسة في سكوبس." : "جرّب كتابة الاسم الكامل بالإنجليزية، أو ابحث بالـ ISSN فهو أدق."}</p></div></div></div>`;
     }
     try {
       const firstIssn = issn || (scList && scList[0] && (scList[0].issn || scList[0].eissn));
@@ -831,6 +888,30 @@
         <div class="journal-foot">
           ${s.sourceId ? `<a href="https://www.scopus.com/sourceid/${esc(s.sourceId)}" target="_blank" rel="noopener">صفحة المجلة في سكوبس</a>` : ""}
           <span>تنبيه: قد تُوقف سكوبس تغطية بعض المجلات (Discontinued). راجع قائمة Scopus Discontinued Titles قبل الإرسال.</span>
+        </div>
+      </article>`;
+  }
+
+  function sjrCard(x) {
+    const q = x.best && x.best.q;
+    const tile = q ? `<div class="tile ${q.toLowerCase()}">${q}<small>SJR</small></div>` : `<div class="tile in">SJR</div>`;
+    const rows = x.cats.map((c) => `<tr><td dir="auto">${esc(c.subject)}</td><td>${c.q ? `<span class="qbadge" style="background:var(--${c.q.toLowerCase()})">${c.q}</span>` : "—"}</td></tr>`).join("");
+    return `
+      <article class="journal-card">
+        <div class="journal-head">${tile}
+          <div>
+            <h3 dir="auto">${esc(x.title)}</h3>
+            <p>تصنيف SCImago لسنة ${x.year} (مبني على بيانات سكوبس)</p>
+          </div>
+        </div>
+        <div class="metrics">
+          <div class="metric"><span>SJR ${x.year}</span><b>${esc(x.sjr ?? "—")}</b></div>
+          <div class="metric"><span>أفضل ربع (SJR)</span><b>${esc(q || "—")}</b></div>
+        </div>
+        ${rows ? `<table class="ranks"><thead><tr><th>التخصص</th><th>الربع حسب SJR</th></tr></thead><tbody>${rows}</tbody></table>` : ""}
+        <div class="journal-foot">
+          ${x.sid ? `<a href="https://www.scimagojr.com/journalsearch.php?q=${esc(x.sid)}&tip=sid" target="_blank" rel="noopener">صفحة المجلة في SCImago</a>` : ""}
+          <span>المصدر: SCImago Journal &amp; Country Rank. ربع SJR قد يختلف عن ربع CiteScore في سكوبس.</span>
         </div>
       </article>`;
   }
@@ -892,7 +973,7 @@
     const initials = (D.nameAr || D.name || "ب").trim()[0];
     const photo = D.photo ? `<img class="avatar" src="${esc(D.photo)}" alt="${esc(D.name)}" onerror="this.outerHTML='<span class=&quot;avatar&quot;>${esc(initials)}</span>'">` : `<span class="avatar">${esc(initials)}</span>`;
     $("#credit").innerHTML = `
-      <p class="credit-note">مصادر البيانات: OpenAlex و Elsevier Scopus. للاستخدام الأكاديمي غير التجاري.</p>`;
+      <p class="credit-note">مصادر البيانات: OpenAlex و Elsevier Scopus و SCImago Journal &amp; Country Rank. للاستخدام الأكاديمي غير التجاري.</p>`;
     if (D.logo) {
       $(".brand").insertAdjacentHTML("afterbegin", `<img class="brand-logo" src="${esc(D.logo)}" alt="${esc(D.logoAlt || "")}" title="${esc(D.logoAlt || "")}" onerror="this.remove()">`);
     }
