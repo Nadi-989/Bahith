@@ -119,6 +119,14 @@
     const middle = name.slice(1, -1);
     return words.slice(1, -1).every((w) => middle.some((n) => n === w || (n.length === 1 && n === w[0]) || (w.length === 1 && n[0] === w)));
   }
+  function uniMatcher(uni) {
+    const key = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]/g, "");
+    const stop = new Set(["university", "univ", "college", "of", "the", "al", "and", "faculty", "department", "dept"]);
+    const parts = String(uni || "").toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 2 && !stop.has(w)).map((w) => key(w).slice(0, 9));
+    if (!parts.length) return null;
+    // keep a paper unless it lists affiliations and none of them names this university
+    return (item) => !item.affiliations.length || item.affiliations.some((a) => { const k = key(a); return parts.every((p) => k.includes(p)); });
+  }
   function plainQuery(text) {
     // Crossref has no Boolean search: drop NOT terms and operators, keep the words.
     let t = String(text || "").replace(/[“”«»]/g, '"');
@@ -472,6 +480,7 @@
     $("#q").placeholder = PLACEHOLDERS[m];
     $("#q").dir = "auto";
     $("#author-suggest").hidden = true;
+    $("#uni-row").hidden = m !== "author";
     if (m !== "author") clearAuthor();
     $("#q").focus();
   }
@@ -584,6 +593,13 @@
         if (page === 1 && skipped.length) notice(`فلتر ${skipped.join(" و")} غير متاح مؤقتاً في هذا البحث، فظهرت النتائج من دونه. بقية الفلاتر مطبّقة.`);
       }
       if (run !== state.run) return;
+      const uniOk = state.mode === "author" ? uniMatcher($("#f-uni").value) : null;
+      if (uniOk) {
+        const before = items.length;
+        items = items.filter(uniOk);
+        if (page === 1 && before && !items.length) notice("لم نجد بحوثاً لهذا المؤلف مسجّلة بهذه الجامعة. تأكد من كتابة اسم الجامعة بالإنجليزية، أو اترك الخانة فارغة.");
+        if (state.noMore) total = items.length;
+      }
       state.total = total;
       state.page = page;
       state.items = page === 1 ? items : state.items.concat(items);

@@ -378,3 +378,8 @@ a.btn-quiet { text-decoration: none; display: inline-flex; align-items: center; 
 .guide li { margin-bottom: 10px; color: var(--ink-soft); }
 .guide li strong { color: var(--ink); }
 .guide code { background: #e9edf6; padding: 1px 6px; border-radius: 4px; direction: ltr; unicode-bidi: isolate; color: var(--ink); }
+
+.uni-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 10px; }
+.uni-row label { font-size: var(--step--1); color: var(--ink-soft); }
+.uni-row input { width: 240px; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--radius-s); background: #fff; }
+.uni-row .hint { margin: 0; flex-basis: 100%; }
