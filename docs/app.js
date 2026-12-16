@@ -69,18 +69,102 @@
       store.set("oaUseKey", new Date().toISOString().slice(0, 10));   // remember for today
       r = await call(true);
     }
-    if (!r) throw new UserError("تعذّر الاتصال بقاعدة OpenAlex. تأكد من اتصالك بالإنترنت وحاول مرة أخرى.");
-    if (r.status === 429) throw new UserError("وصل البحث إلى حدّه اليومي المجاني من OpenAlex. حاول بعد ساعات أو غداً.", 429);
+    if (!r) throw new UserError("تعذّر الاتصال بقاعدة البيانات. تأكد من اتصالك بالإنترنت وحاول مرة أخرى.");
+    if (r.status === 429) throw new UserError("limit", 429);
     if (!r.ok) {
       let msg = "";
       try { const j = await r.json(); msg = j.message || j.error || ""; } catch { /* not json */ }
       if (r.status === 400) throw new UserError("صيغة البحث غير صحيحة. تأكد من إغلاق الأقواس وعلامات التنصيص، واكتب AND و OR و NOT بأحرف كبيرة.", 400);
-      throw new UserError(`ردّت OpenAlex بخطأ (${r.status}). ${msg}`.trim(), r.status);
+      throw new UserError(`ردّت قاعدة البيانات بخطأ (${r.status}). ${msg}`.trim(), r.status);
     }
     const data = await r.json();
     OA_CACHE.set(cacheKey, data);
     if (OA_CACHE.size > 200) OA_CACHE.delete(OA_CACHE.keys().next().value);
     return data;
+  }
+
+  // ---- Crossref: backup search when the main database's free daily limit is used up ----
+  const CR = "https://api.crossref.org";
+  const today = () => new Date().toISOString().slice(0, 10);
+  const backupActive = () => store.get("backup", "") === today();
+  const CR_TYPES = { article: "journal-article", review: "journal-article", "book-chapter": "book-chapter", book: "book", dissertation: "dissertation", preprint: "posted-content" };
+  const CR_TYPE_BACK = { "journal-article": "article", "book-chapter": "book-chapter", book: "book", monograph: "book", "edited-book": "book", dissertation: "dissertation", "posted-content": "preprint", "proceedings-article": "proceedings-article", "reference-entry": "other", report: "report", dataset: "dataset" };
+  async function crossref(path, params) {
+    const qs = new URLSearchParams(params).toString();
+    const key = `cr:${path}?${qs}`;
+    if (OA_CACHE.has(key)) return OA_CACHE.get(key);
+    let r;
+    try { r = await fetch(`${CR}/${path}${qs ? "?" + qs : ""}`); }
+    catch { throw new UserError("تعذّر الاتصال بقاعدة البيانات. تأكد من اتصالك بالإنترنت وحاول مرة أخرى."); }
+    if (r.status === 404) return null;
+    if (!r.ok) throw new UserError(r.status === 429 ? "الخادم مشغول الآن. انتظر دقيقة وحاول مرة أخرى." : `ردّت قاعدة البيانات بخطأ (${r.status}).`, r.status);
+    const data = await r.json();
+    OA_CACHE.set(key, data);
+    return data;
+  }
+  function plainQuery(text) {
+    // Crossref has no Boolean search: drop NOT terms and operators, keep the words.
+    let t = String(text || "").replace(/[“”«»]/g, '"');
+    t = t.replace(/\bNOT\s+("[^"]*"|\([^)]*\)|\S+)/g, " ");
+    return t.replace(/\b(AND|OR)\b/g, " ").replace(/[()"]/g, " ").replace(/\s+/g, " ").trim();
+  }
+  function stripTags(s) { return String(s || "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").replace(/^Abstract\s*/i, "").trim(); }
+  function flattenCrossref(w) {
+    const dp = ((w.published || w["published-print"] || w["published-online"] || w.issued || {})["date-parts"] || [[]])[0] || [];
+    const affs = [];
+    for (const a of w.author || []) for (const af of a.affiliation || []) if (af.name) affs.push(af.name);
+    const doi = cleanDoi(w.DOI);
+    return {
+      id: "cr-" + doi,
+      title: (w.title || [])[0] || "(بلا عنوان)",
+      authors: (w.author || []).map((a) => [a.given, a.family].filter(Boolean).join(" ") || a.name).filter(Boolean),
+      year: dp[0] || "",
+      date: dp.filter(Boolean).join("-"),
+      source: (w["container-title"] || [])[0] || "",
+      sourceType: w.type === "journal-article" ? "journal" : w.type === "proceedings-article" ? "conference" : "",
+      publisher: w.publisher || "",
+      issns: [...new Set((w.ISSN || []).map(normIssn).filter(Boolean))],
+      volume: w.volume || "", issue: w.issue || "", pages: w.page || "",
+      type: CR_TYPE_BACK[w.type] || w.type || "",
+      cites: w["is-referenced-by-count"] || 0,
+      doi, oa: false, oaStatus: "", oaUrl: "",
+      affiliations: [...new Set(affs)], countries: [], language: w.language || "",
+      abstract: stripTags(w.abstract),
+    };
+  }
+  async function crossrefSearch(mode, text, page) {
+    if (mode === "doi") {
+      const d = await crossref(`works/${encodeURIComponent(cleanDoi(text))}`, {});
+      const items = d && d.message ? [flattenCrossref(d.message)] : [];
+      return { total: items.length, items, skipped: [] };
+    }
+    const p = { rows: PER_PAGE, offset: (page - 1) * PER_PAGE,
+      select: "DOI,title,author,container-title,ISSN,published,published-print,published-online,issued,volume,issue,page,type,is-referenced-by-count,publisher,abstract,language" };
+    if (mode === "author") p["query.author"] = state.authorLabel ? state.authorLabel.replace(/\s*\(.*\)$/, "") : text;
+    else p["query.bibliographic"] = plainQuery(text);
+    const f = [];
+    const from = parseInt($("#f-from").value, 10), to = parseInt($("#f-to").value, 10);
+    if (from || to) {
+      const lo = Math.min(from || 1900, to || 2100), hi = Math.max(from || 1900, to || 2100);
+      f.push(`from-pub-date:${lo}`, `until-pub-date:${hi}`);
+    }
+    if ($("#f-type").value && CR_TYPES[$("#f-type").value]) f.push(`type:${CR_TYPES[$("#f-type").value]}`);
+    if (f.length) p.filter = f.join(",");
+    const sort = $("#f-sort").value;
+    if (sort === "cited_by_count:desc") { p.sort = "is-referenced-by-count"; p.order = "desc"; }
+    else if (sort === "publication_date:desc") { p.sort = "published"; p.order = "desc"; }
+    else if (sort === "publication_date:asc") { p.sort = "published"; p.order = "asc"; }
+    const d = await crossref("works", p);
+    const msg = (d || {}).message || {};
+    let items = (msg.items || []).map(flattenCrossref);
+    const minC = parseInt($("#f-cites").value, 10);
+    if (minC > 0) items = items.filter((x) => x.cites >= minC);
+    const skipped = [];
+    if ($("#f-country").value) skipped.push("الدولة");
+    if ($("#f-lang").value) skipped.push("اللغة");
+    if ($("#f-oa").checked) skipped.push("الوصول المفتوح");
+    if ($("#f-src").value) skipped.push("نوع المصدر");
+    return { total: msg["total-results"] || items.length, items, skipped };
   }
 
   const SELECT = "id,doi,display_name,publication_year,publication_date,type,cited_by_count,authorships,primary_location,open_access,biblio,abstract_inverted_index,language";
@@ -354,7 +438,7 @@
     if (state.mode !== "author") return;
     clearTimeout(acTimer);
     const q = $("#q").value.trim();
-    if (q.length < 3) { $("#author-suggest").hidden = true; return; }
+    if (q.length < 3 || backupActive()) { $("#author-suggest").hidden = true; return; }
     acTimer = setTimeout(() => authorSuggest(q), 600);
   });
   async function authorSuggest(q) {
@@ -377,7 +461,10 @@
         const a = res[+b.dataset.i];
         chooseAuthor(shortId(a.id), `${a.display_name}${a.hint ? " (" + a.hint + ")" : ""}`);
       }));
-    } catch { /* suggestions are optional */ }
+    } catch (err) {
+      if (err.code === 429) store.set("backup", today());
+      $("#author-suggest").hidden = true;
+    }
   }
   function chooseAuthor(id, label) {
     state.authorId = id; state.authorLabel = label;
@@ -408,7 +495,9 @@
   async function runSearch() {
     const text = $("#q").value.trim();
     $("#notices").innerHTML = "";
-    if (state.mode === "author" && !state.authorId) {
+    if (state.mode === "author" && !state.authorId && backupActive() && text.length >= 3) {
+      // search by the typed name directly
+    } else if (state.mode === "author" && !state.authorId) {
       if (text.length >= 3) { authorSuggest(text); notice("اختر المؤلف الصحيح من القائمة تحت خانة البحث."); }
       else notice("اكتب اسم المؤلف (ثلاثة أحرف على الأقل) ثم اختره من القائمة.");
       return;
@@ -427,11 +516,25 @@
     $("#empty-start").hidden = true;
     $("#status").innerHTML = `<span class="spinner"></span> جارٍ البحث...`;
     try {
-      const params = buildParams(state.mode, state.text, state.authorId, page);
-      const data = await openalex("works", params);
+      let items, total, skipped = [];
+      if (!backupActive()) {
+        try {
+          const params = buildParams(state.mode, state.text, state.authorId, page);
+          const data = await openalex("works", params);
+          items = (data.results || []).map(flatten);
+          total = (data.meta || {}).count || 0;
+        } catch (err) {
+          if (err.code !== 429) throw err;
+          store.set("backup", today());
+        }
+      }
+      if (!items) {
+        if (page === 1) state.usedBackup = true;
+        ({ items, total, skipped } = await crossrefSearch(state.mode, state.text, page));
+        if (page === 1 && skipped.length) notice(`لم يُطبَّق في هذا البحث فلتر: ${skipped.join("، ")}. بقية الفلاتر مطبّقة.`);
+      }
       if (run !== state.run) return;
-      const items = (data.results || []).map(flatten);
-      state.total = (data.meta || {}).count || 0;
+      state.total = total;
       state.page = page;
       state.items = page === 1 ? items : state.items.concat(items);
       renderResults();
@@ -533,7 +636,7 @@
   function hitHtml(item, i, where) {
     const isSaved = saved.some((s) => s.id === item.id);
     const authors = item.authors.length > 6 ? item.authors.slice(0, 6).join("، ") + ` و${item.authors.length - 6} آخرون` : item.authors.join("، ");
-    const link = item.doi ? `https://doi.org/${item.doi}` : `https://openalex.org/${item.id}`;
+    const link = item.doi ? `https://doi.org/${item.doi}` : `https://scholar.google.com/scholar?q=${encodeURIComponent(item.title)}`;
     const j = journalFor(item);
     const inSc = j.status === "done" && j.d.inScopus;
     const pages = item.volume ? `المجلد ${esc(item.volume)}${item.issue ? "، العدد " + esc(item.issue) : ""}${item.pages ? "، ص " + esc(item.pages) : ""}` : "";
@@ -723,7 +826,7 @@
       return {
         "Title": it.title, "Authors": it.authors.join("; "), "Year": it.year, "Source": it.source,
         "Publisher": it.publisher, "ISSN": it.issns.join("; "), "Volume": it.volume, "Issue": it.issue,
-        "Pages": it.pages, "Type": it.type, "Citations (OpenAlex)": it.cites, "DOI": it.doi,
+        "Pages": it.pages, "Type": it.type, "Citations": it.cites, "DOI": it.doi,
         "Open access": it.oa ? "Yes" : "No", "Full text link": it.oaUrl,
         "Journal in Scopus": d ? (d.inScopus ? "Yes" : d.inScopus === false ? (d.src === "sjr" ? "Not ranked in SCImago" : "No") : "") : "",
         "Best quartile": d && d.best ? d.best.q : "", "Best subject": d && d.best ? d.best.subject : "",
@@ -939,7 +1042,7 @@
       <article class="journal-card">
         <div class="journal-head" style="grid-template-columns:1fr">
           <div><h3 dir="auto" style="font-size:var(--step-1)">${esc(src.display_name)}</h3>
-          <p>معلومات مفتوحة من OpenAlex${src.host_organization_name ? " | " + esc(src.host_organization_name) : ""}</p></div>
+          <p>معلومات مفتوحة${src.host_organization_name ? " | " + esc(src.host_organization_name) : ""}</p></div>
         </div>
         <div class="metrics">
           <div class="metric"><span>عدد الأعمال</span><b>${num(src.works_count)}</b></div>
@@ -990,7 +1093,7 @@
     const initials = (D.nameAr || D.name || "ب").trim()[0];
     const photo = D.photo ? `<img class="avatar" src="${esc(D.photo)}" alt="${esc(D.name)}" onerror="this.outerHTML='<span class=&quot;avatar&quot;>${esc(initials)}</span>'">` : `<span class="avatar">${esc(initials)}</span>`;
     $("#credit").innerHTML = `
-      <p class="credit-note">مصادر البيانات: OpenAlex و Elsevier Scopus و SCImago Journal &amp; Country Rank. للاستخدام الأكاديمي غير التجاري.</p>`;
+      <p class="credit-note">مصادر البيانات: قواعد البيانات العلمية المفتوحة (Crossref وغيرها)، و Elsevier Scopus، و SCImago Journal &amp; Country Rank. للاستخدام الأكاديمي غير التجاري.</p>`;
     if (D.logo) {
       $(".brand").insertAdjacentHTML("afterbegin", `<img class="brand-logo" src="${esc(D.logo)}" alt="${esc(D.logoAlt || "")}" title="${esc(D.logoAlt || "")}" onerror="this.remove()">`);
     }
