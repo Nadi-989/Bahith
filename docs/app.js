@@ -542,7 +542,7 @@
       if (!items) {
         if (page === 1) state.usedBackup = true;
         ({ items, total, skipped } = await crossrefSearch(state.mode, state.text, page));
-        if (page === 1 && skipped.length) notice(`لم يُطبَّق في هذا البحث فلتر: ${skipped.join("، ")}. بقية الفلاتر مطبّقة.`);
+        if (page === 1 && skipped.length) notice(`فلتر ${skipped.join(" و")} غير متاح مؤقتاً في هذا البحث، فظهرت النتائج من دونه. بقية الفلاتر مطبّقة.`);
       }
       if (run !== state.run) return;
       state.total = total;
@@ -657,12 +657,12 @@
         <div>
           <h3 dir="auto"><a href="${esc(link)}" target="_blank" rel="noopener">${esc(item.title)}</a></h3>
           <p class="by" dir="auto">${esc(authors) || "مؤلف غير معروف"}</p>
-          <p class="src"><em dir="auto">${esc(item.source || "مصدر غير معروف")}</em> (${esc(item.year)})${pages ? " " + pages : ""}</p>
+          <p class="src"><em dir="auto">${esc(item.source || "مصدر غير معروف")}</em>${item.year ? ` (${esc(item.year)})` : ""}${pages ? " " + pages : ""}</p>
           <div class="meta">
             <span class="pill">${num(item.cites)} اقتباس</span>
             ${item.oa ? `<span class="pill oa">وصول مفتوح</span>` : ""}
             ${inSc ? (j.d.src === "sjr" ? `<span class="pill sc">SJR ${j.d.year}: ${esc(j.d.sjr ?? "—")}</span>` : `<span class="pill sc">مجلة في سكوبس${j.d.citescore ? " | CiteScore " + esc(j.d.citescore) : ""}</span>`) : ""}
-            ${item.type && item.type !== "article" ? `<span class="pill">${esc(TYPE_AR[item.type] || item.type)}</span>` : ""}
+            ${item.type && item.type !== "article" && TYPE_AR[item.type] ? `<span class="pill">${esc(TYPE_AR[item.type])}</span>` : ""}
           </div>
           <div class="actions">
             ${item.abstract ? `<button class="btn-quiet" data-act="abs" aria-expanded="false">الملخص</button>` : ""}
@@ -1016,6 +1016,18 @@
         ${rows ? `<table class="ranks"><thead><tr><th>التخصص</th><th>الربع</th><th>المئين</th><th>الترتيب</th></tr></thead><tbody>${rows}</tbody></table>`
                : `<p class="hint" style="padding:0 20px 14px">لم تُرجع Elsevier ترتيب التخصصات لهذه المجلة، لذلك لا يظهر الربع.</p>`}
         ${trendSvg(s.trend)}
+        <details class="glossary">
+          <summary>ما معنى هذه الأرقام؟</summary>
+          <dl>
+            <dt>CiteScore</dt><dd>متوسط الاقتباسات التي حصلت عليها بحوث المجلة خلال أربع سنوات. كلما ارتفع كانت المجلة أكثر تأثيراً.</dd>
+            <dt>CiteScore Tracker</dt><dd>تقدير CiteScore للسنة الحالية، يتحدّث شهرياً قبل صدور الرقم الرسمي.</dd>
+            <dt>SJR</dt><dd>مقياس لتأثير المجلة يعطي وزناً أكبر للاقتباسات القادمة من مجلات قوية.</dd>
+            <dt>SNIP</dt><dd>تأثير المجلة بعد مراعاة عادات الاقتباس في تخصصها، فيصلح للمقارنة بين التخصصات.</dd>
+            <dt>المئين</dt><dd>موقع المجلة بين مجلات تخصصها. المئين 97 يعني أنها أفضل من 97% منها.</dd>
+            <dt>الربع</dt><dd>يُحسب من المئين: Q1 من 75 فما فوق، Q2 من 50 إلى أقل من 75، Q3 من 25 إلى أقل من 50، Q4 أقل من 25.</dd>
+            <dt>الترتيب</dt><dd>تسلسل المجلة في تخصصها؛ الترتيب 10 يعني أنها العاشرة.</dd>
+          </dl>
+        </details>
         <div class="journal-foot">
           ${s.sourceId ? `<a href="https://www.scopus.com/sourceid/${esc(s.sourceId)}" target="_blank" rel="noopener">صفحة المجلة في سكوبس</a>` : ""}
           <span>تنبيه: قد تُوقف سكوبس تغطية بعض المجلات (Discontinued). راجع قائمة Scopus Discontinued Titles قبل الإرسال.</span>
@@ -1040,6 +1052,13 @@
           <div class="metric"><span>أفضل ربع (SJR)</span><b>${esc(q || "—")}</b></div>
         </div>
         ${rows ? `<table class="ranks"><thead><tr><th>التخصص</th><th>الربع حسب SJR</th></tr></thead><tbody>${rows}</tbody></table>` : ""}
+        <details class="glossary">
+          <summary>ما معنى هذه الأرقام؟</summary>
+          <dl>
+            <dt>SJR</dt><dd>مقياس لتأثير المجلة تحسبه SCImago من بيانات سكوبس، ويعطي وزناً أكبر للاقتباسات القادمة من مجلات قوية.</dd>
+            <dt>الربع حسب SJR</dt><dd>ترتيب المجلة بين مجلات كل تخصص حسب قيمة SJR: Q1 أفضل 25%، ثم Q2، ثم Q3، ثم Q4.</dd>
+          </dl>
+        </details>
         <div class="journal-foot">
           ${x.sid ? `<a href="https://www.scimagojr.com/journalsearch.php?q=${esc(x.sid)}&tip=sid" target="_blank" rel="noopener">صفحة المجلة في SCImago</a>` : ""}
           <span>المصدر: SCImago Journal &amp; Country Rank. ربع SJR قد يختلف عن ربع CiteScore في سكوبس.</span>
@@ -1061,6 +1080,14 @@
           <div class="metric"><span>متوسط الاقتباس لسنتين</span><b>${st["2yr_mean_citedness"] != null ? (+st["2yr_mean_citedness"]).toFixed(2) : "—"}</b></div>
           <div class="metric"><span>رسوم النشر (APC)</span><b>${src.apc_usd ? "$" + num(src.apc_usd) : "—"}</b></div>
         </div>
+        <details class="glossary">
+          <summary>ما معنى هذه الأرقام؟</summary>
+          <dl>
+            <dt>h-index</dt><dd>إذا كان h-index المجلة 50 فيعني أن فيها 50 بحثاً، اقتُبس كل منها 50 مرة على الأقل.</dd>
+            <dt>متوسط الاقتباس لسنتين</dt><dd>معدل الاقتباسات التي حصلت عليها بحوث المجلة المنشورة في السنتين الأخيرتين.</dd>
+            <dt>رسوم النشر (APC)</dt><dd>المبلغ الذي تطلبه المجلة من الباحث لنشر البحث بوصول مفتوح، إن وُجد.</dd>
+          </dl>
+        </details>
         <div class="journal-foot"><span>وصول مفتوح: ${src.is_oa ? "نعم" : "لا"}</span><span>في دليل DOAJ: ${src.is_in_doaj ? "نعم" : "لا"}</span></div>
       </article>`;
   }

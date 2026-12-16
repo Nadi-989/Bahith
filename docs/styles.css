@@ -356,3 +356,19 @@ footer.credit {
 .compare .box:last-child { border-color: var(--lapis); }
 .steps-title { font-size: var(--step-1); margin: 0 0 16px; }
 @media (max-width: 560px) { .compare { grid-template-columns: 1fr; } }
+
+.glossary { border-top: 1px solid var(--line); padding: 12px 20px; font-size: var(--step--1); }
+.glossary summary { cursor: pointer; color: var(--lapis); font-weight: 500; }
+.glossary dl { margin: 12px 0 0; display: grid; grid-template-columns: max-content 1fr; gap: 8px 16px; }
+.glossary dt { font-weight: 600; }
+.glossary dd { margin: 0; color: var(--ink-soft); max-width: 70ch; }
+@media (max-width: 560px) { .glossary dl { grid-template-columns: 1fr; gap: 2px; } .glossary dd { margin-bottom: 8px; } }
+
+/* ---------- polish ---------- */
+body { min-height: 100vh; display: flex; flex-direction: column; }
+main { flex: 1 0 auto; width: 100%; }
+footer.credit { flex-shrink: 0; }
+a.btn-quiet { text-decoration: none; display: inline-flex; align-items: center; }
+.key-box input { font-family: var(--font); letter-spacing: .02em; }
+.key-box input::placeholder { direction: rtl; text-align: right; letter-spacing: 0; }
+.abstract { max-width: none; }
