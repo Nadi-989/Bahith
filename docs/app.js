@@ -108,7 +108,7 @@
     // first name and surname must both appear in the author's name; middle names may be missing or
     // shortened (Nadia M. Hussien). Common spelling swaps are tolerated: Hussien/Hussein/Hussain, Mahmood/Mahmoud.
     const fold = (w) => w.replace(/ie|ai|ay/g, "ei").replace(/ou|oo/g, "u").replace(/ee/g, "i");
-    const words = normName(b).split(" ").filter((w) => w.length > 1).map(fold);
+    const words = normName(b).split(" ").filter(Boolean).map(fold);
     const name = normName(a).split(" ").filter(Boolean).map(fold);
     if (!words.length || !name.length) return false;
     const hit = (w) => name.some((n) => n === w);
