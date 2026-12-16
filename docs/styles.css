@@ -383,3 +383,8 @@ a.btn-quiet { text-decoration: none; display: inline-flex; align-items: center; 
 .uni-row label { font-size: var(--step--1); color: var(--ink-soft); }
 .uni-row input { width: 240px; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--radius-s); background: #fff; }
 .uni-row .hint { margin: 0; flex-basis: 100%; }
+
+.actions .is-saved { border-color: var(--ochre); color: #8a6414; background: #fbf6ea; cursor: default; }
+.btn-del { color: #a3271f; border-color: #e3b7b3; }
+.btn-del:hover { color: #fff; background: #a3271f; border-color: #a3271f; }
+.saved-tools { margin: 10px 0 0; }

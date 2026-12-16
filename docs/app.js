@@ -789,7 +789,7 @@
           <div class="actions">
             ${item.abstract ? `<button class="btn-quiet" data-act="abs" aria-expanded="false">الملخص</button>` : ""}
             <button class="btn-quiet" data-act="cite">نسخ المرجع (APA)</button>
-            <button class="btn-quiet" data-act="save" aria-pressed="${isSaved}">${isSaved ? "محفوظة" : "احفظ"}</button>
+            ${where === "saved" ? `<span class="btn-quiet is-saved" aria-label="محفوظة">محفوظة</span><button class="btn-quiet btn-del" data-act="del">حذف</button>` : `<button class="btn-quiet" data-act="save" aria-pressed="${isSaved}">${isSaved ? "محفوظة" : "احفظ"}</button>`}
             ${item.oaUrl ? `<a class="btn-quiet" href="${esc(item.oaUrl)}" target="_blank" rel="noopener">النص الكامل</a>` : ""}
           </div>
         </div>
@@ -899,6 +899,9 @@
       b.setAttribute("aria-expanded", "true");
     } else if (act === "cite") {
       copy(apa(item)).then(() => toast("نُسخ المرجع بصيغة APA"));
+    } else if (act === "del") {
+      const idx = saved.findIndex((s) => s.id === item.id);
+      if (idx >= 0) { saved.splice(idx, 1); store.set("saved", saved); updateSavedCount(); renderSaved(); toast("حُذفت الورقة من المحفوظات"); }
     } else if (act === "save") {
       const idx = saved.findIndex((s) => s.id === item.id);
       if (idx >= 0) { saved.splice(idx, 1); toast("أُزيلت من المحفوظات"); }
@@ -941,12 +944,18 @@
   }
 
   // ------------------------------------------------------------------ saved
+  document.addEventListener("click", (e) => {
+    if (!e.target.closest("#saved-clear")) return;
+    if (!saved.length || !confirm(`حذف كل الأوراق المحفوظة (${saved.length})؟ لا يمكن التراجع.`)) return;
+    saved.length = 0; store.set("saved", saved); updateSavedCount(); renderSaved(); toast("حُذفت كل المحفوظات");
+  });
   function updateSavedCount() {
     const c = $("#saved-count");
     c.hidden = !saved.length; c.textContent = saved.length;
   }
   function renderSaved() {
     const box = $("#saved-list");
+    const clr = $("#saved-clear"); if (clr) clr.hidden = !saved.length;
     box.innerHTML = saved.length ? saved.map((it, i) => hitHtml(it, i, "saved")).join("")
       : `<div class="empty"><p><strong>لا توجد أوراق محفوظة بعد.</strong></p><p>اضغط «احفظ» تحت أي ورقة في نتائج البحث لتجمعها هنا.</p></div>`;
   }
