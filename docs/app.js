@@ -102,6 +102,15 @@
     OA_CACHE.set(key, data);
     return data;
   }
+  const ORCID_RE = /(\d{4}-\d{4}-\d{4}-\d{3}[\dXx])/;
+  const normName = (n) => String(n || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z\s]/g, " ").replace(/\s+/g, " ").trim();
+  function sameName(a, b) {
+    // every word typed must appear in the author's name (tolerating ie/ei and oo/ou spelling swaps)
+    const fold = (w) => w.replace(/ie/g, "ei").replace(/ou/g, "oo");
+    const words = normName(b).split(" ").filter((w) => w.length > 1).map(fold);
+    const name = normName(a).split(" ").map(fold);
+    return words.length > 0 && words.every((w) => name.some((n) => n === w || (w.length > 2 && n.startsWith(w))));
+  }
   function plainQuery(text) {
     // Crossref has no Boolean search: drop NOT terms and operators, keep the words.
     let t = String(text || "").replace(/[“”«»]/g, '"');
@@ -140,9 +149,12 @@
     }
     const p = { rows: PER_PAGE, offset: (page - 1) * PER_PAGE,
       select: "DOI,title,author,container-title,ISSN,published-print,published-online,issued,volume,issue,page,type,is-referenced-by-count,publisher,abstract" };
-    if (mode === "author") p["query.author"] = state.authorLabel ? state.authorLabel.replace(/\s*\(.*\)$/, "") : text;
-    else p["query.bibliographic"] = plainQuery(text);
     const f = [];
+    const orcid = mode === "author" && (String(text).match(ORCID_RE) || [])[1];
+    const authorName = mode === "author" && !orcid ? (state.authorLabel ? state.authorLabel.replace(/\s*\(.*\)$/, "") : text) : "";
+    if (orcid) f.push(`orcid:https://orcid.org/${orcid.toUpperCase()}`);
+    else if (mode === "author") p["query.author"] = authorName;
+    else p["query.bibliographic"] = plainQuery(text);
     const from = parseInt($("#f-from").value, 10), to = parseInt($("#f-to").value, 10);
     if (from || to) {
       const lo = Math.min(from || 1900, to || 2100), hi = Math.max(from || 1900, to || 2100);
@@ -170,12 +182,17 @@
       .filter((x) => x.title && x.title !== "(بلا عنوان)" && x.title.length > 8 && !JUNK.test(x.title) && !/committee$/i.test(x.title));
     const minC = parseInt($("#f-cites").value, 10);
     if (minC > 0) items = items.filter((x) => x.cites >= minC);
+    let total = msg["total-results"] || items.length;
+    if (authorName) {
+      items = items.filter((x) => x.authors.some((a) => sameName(a, authorName)));
+      total = items.length;
+    }
     const skipped = [];
     if ($("#f-country").value) skipped.push("الدولة");
     if ($("#f-lang").value) skipped.push("اللغة");
     if ($("#f-oa").checked) skipped.push("الوصول المفتوح");
     if ($("#f-src").value) skipped.push("نوع المصدر");
-    return { total: msg["total-results"] || items.length, items, skipped };
+    return { total, items, skipped, exactName: !!authorName };
   }
 
   const SELECT = "id,doi,display_name,publication_year,publication_date,type,cited_by_count,authorships,primary_location,open_access,biblio,abstract_inverted_index,language";
@@ -197,7 +214,12 @@
     else if (mode === "title") f.push(`title.search:${t.includes(" ") ? '"' + t.replace(/"/g, "") + '"' : t}`);
     else if (mode === "all") p.search = t;
     else if (mode === "doi") f.push(`doi:https://doi.org/${cleanDoi(text)}`);
-    else if (mode === "author") f.push(`authorships.author.id:${authorId}`);
+    else if (mode === "author" && authorId) f.push(`authorships.author.id:${authorId}`);
+    else if (mode === "author") {
+      const o = (String(text).match(ORCID_RE) || [])[1];
+      if (o) f.push(`authorships.author.orcid:https://orcid.org/${o.toUpperCase()}`);
+      else f.push(`raw_author_name.search:"${normName(text)}"`);
+    }
 
     const from = parseInt($("#f-from").value, 10), to = parseInt($("#f-to").value, 10);
     if (from || to) {
@@ -420,7 +442,7 @@
   const HINTS = {
     keywords: 'يبحث في العنوان والملخص. استخدم <code>AND</code> و <code>OR</code> و <code>NOT</code> بأحرف كبيرة، و<code>"..."</code> للعبارة المطابقة، والأقواس للتجميع.',
     title: "اكتب العنوان كاملاً أو جزءاً منه.",
-    author: "اكتب اسم المؤلف بالإنجليزية واختره من القائمة.",
+    author: "اكتب اسم المؤلف بالإنجليزية كما يظهر في بحوثه ثم اضغط «ابحث»، أو اختره من القائمة إن ظهرت. رقم ORCID هو الأدق.",
     doi: 'مثال: <code>10.1038/nature14539</code>',
     all: "يبحث في العنوان والملخص والنص الكامل حيث يتوفر. نتائجه أكثر وأقل دقة.",
   };
@@ -449,7 +471,7 @@
     if (state.mode !== "author") return;
     clearTimeout(acTimer);
     const q = $("#q").value.trim();
-    if (q.length < 3 || backupActive()) { $("#author-suggest").hidden = true; return; }
+    if (q.length < 3 || backupActive() || ORCID_RE.test(q)) { $("#author-suggest").hidden = true; return; }
     acTimer = setTimeout(() => authorSuggest(q), 600);
   });
   async function authorSuggest(q) {
@@ -506,7 +528,7 @@
   async function runSearch() {
     const text = $("#q").value.trim();
     $("#notices").innerHTML = "";
-    if (state.mode === "author" && !state.authorId && backupActive() && text.length >= 3) {
+    if (state.mode === "author" && !state.authorId && text.length >= 3) {
       // search by the typed name directly
     } else if (state.mode === "author" && !state.authorId) {
       if (text.length >= 3) { authorSuggest(text); notice("اختر المؤلف الصحيح من القائمة تحت خانة البحث."); }
@@ -541,7 +563,12 @@
       }
       if (!items) {
         if (page === 1) state.usedBackup = true;
-        ({ items, total, skipped } = await crossrefSearch(state.mode, state.text, page));
+        let exactName;
+        ({ items, total, skipped, exactName } = await crossrefSearch(state.mode, state.text, page));
+        if (exactName) {
+          state.noMore = true;
+          if (page === 1 && !items.length) notice("لم نجد بحوثاً بهذا الاسم بالضبط الآن. اكتب الاسم كما يظهر في بحوثك، أو الصق رقم ORCID فهو الأدق.");
+        }
         if (page === 1 && skipped.length) notice(`فلتر ${skipped.join(" و")} غير متاح مؤقتاً في هذا البحث، فظهرت النتائج من دونه. بقية الفلاتر مطبّقة.`);
       }
       if (run !== state.run) return;
