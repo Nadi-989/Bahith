@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>باحث | البحث عن الأوراق العلمية وفحص المجلات</title>
+<meta name="description" content="ابحث عن الأوراق العلمية، واعرف هل مجلتها في سكوبس وما ربعها، مجاناً.">
+<meta name="theme-color" content="#1d3a8f">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="fonts.css">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="masthead">
+  <div class="masthead-inner">
+    <div class="brand">
+      <h1>باحث</h1>
+      <p>ابحث عن الأوراق العلمية، واعرف فوراً هل مجلتها في سكوبس وما ربعها.</p>
+    </div>
+    <nav class="tabs" role="tablist" aria-label="الأقسام">
+      <button class="tab" role="tab" id="tab-search" aria-controls="panel-search" data-tab="search">البحث عن الأوراق</button>
+      <button class="tab" role="tab" id="tab-journal" aria-controls="panel-journal" data-tab="journal">فحص المجلة</button>
+      <button class="tab" role="tab" id="tab-saved" aria-controls="panel-saved" data-tab="saved">المحفوظات<span class="count" id="saved-count" hidden>0</span></button>
+      <button class="tab" role="tab" id="tab-key" aria-controls="panel-key" data-tab="key">مفتاح سكوبس</button>
+      <button class="tab" role="tab" id="tab-about" aria-controls="panel-about" data-tab="about">من نحن</button>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <!-- ================= البحث ================= -->
+  <section class="panel" id="panel-search" role="tabpanel" aria-labelledby="tab-search">
+    <div class="modes" role="group" aria-label="نوع البحث">
+      <button class="mode" data-mode="keywords" aria-pressed="true">كلمات مفتاحية</button>
+      <button class="mode" data-mode="title" aria-pressed="false">عنوان البحث</button>
+      <button class="mode" data-mode="author" aria-pressed="false">مؤلف</button>
+      <button class="mode" data-mode="doi" aria-pressed="false">DOI</button>
+      <button class="mode" data-mode="all" aria-pressed="false">بحث شامل</button>
+    </div>
+    <form class="searchbar" id="search-form" autocomplete="off">
+      <label for="q" class="sr-only">نص البحث</label>
+      <input id="q" type="search" placeholder='(steganography OR "information hiding") AND "deep learning"'>
+      <button class="btn" id="go" type="submit">ابحث</button>
+      <ul class="suggest" id="author-suggest" hidden></ul>
+    </form>
+    <div class="chosen" id="author-chosen" hidden></div>
+    <p class="hint" id="mode-hint"></p>
+
+    <details class="filters" id="filters">
+      <summary>تضييق النتائج</summary>
+      <div class="filter-grid">
+        <div class="field">
+          <span>سنة النشر</span>
+          <div class="field-row">
+            <input id="f-from" type="number" min="1900" max="2100" placeholder="من" aria-label="من سنة">
+            <input id="f-to" type="number" min="1900" max="2100" placeholder="إلى" aria-label="إلى سنة">
+          </div>
+        </div>
+        <div class="field">
+          <label for="f-type">نوع الوثيقة</label>
+          <select id="f-type">
+            <option value="">الكل</option>
+            <option value="article">مقالة بحثية</option>
+            <option value="review">مراجعة (Review)</option>
+            <option value="book-chapter">فصل كتاب</option>
+            <option value="book">كتاب</option>
+            <option value="dissertation">أطروحة</option>
+            <option value="preprint">مسودة (Preprint)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="f-src">نوع المصدر</label>
+          <select id="f-src">
+            <option value="">الكل</option>
+            <option value="journal">مجلة</option>
+            <option value="conference">مؤتمر</option>
+            <option value="book series">سلسلة كتب</option>
+            <option value="repository">مستودع</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="f-country">دولة أحد المؤلفين</label>
+          <select id="f-country">
+            <option value="">كل الدول</option>
+            <option value="IQ">العراق</option>
+            <option value="SA">السعودية</option>
+            <option value="EG">مصر</option>
+            <option value="JO">الأردن</option>
+            <option value="IR">إيران</option>
+            <option value="TR">تركيا</option>
+            <option value="MY">ماليزيا</option>
+            <option value="IN">الهند</option>
+            <option value="CN">الصين</option>
+            <option value="US">الولايات المتحدة</option>
+            <option value="GB">المملكة المتحدة</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="f-lang">اللغة</label>
+          <select id="f-lang">
+            <option value="">الكل</option>
+            <option value="en">الإنجليزية</option>
+            <option value="ar">العربية</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="f-cites">أقل عدد اقتباسات</label>
+          <input id="f-cites" type="number" min="0" placeholder="0">
+        </div>
+        <div class="field">
+          <label for="f-sort">الترتيب</label>
+          <select id="f-sort">
+            <option value="">الأكثر صلة</option>
+            <option value="cited_by_count:desc">الأكثر اقتباساً</option>
+            <option value="publication_date:desc">الأحدث</option>
+            <option value="publication_date:asc">الأقدم</option>
+          </select>
+        </div>
+        <label class="check"><input type="checkbox" id="f-oa"> وصول مفتوح فقط</label>
+        <label class="check"><input type="checkbox" id="f-scopus"> مجلات سكوبس فقط</label>
+      </div>
+    </details>
+
+    <div class="results-wrap">
+      <div>
+        <p class="status" id="status" aria-live="polite"></p>
+        <div id="notices"></div>
+        <div id="results"></div>
+        <button class="btn-quiet more" id="more" hidden>عرض نتائج أكثر</button>
+        <div class="empty" id="empty-start">
+          <p><strong>اكتب موضوع بحثك واضغط «ابحث».</strong></p>
+          <p>يظهر بجانب كل ورقة مربع يبيّن هل مجلتها مفهرسة في سكوبس وما ربعها (Q1 إلى Q4). لهذا تحتاج مفتاح سكوبس مرة واحدة فقط.</p>
+        </div>
+      </div>
+      <aside class="summary" id="summary" hidden aria-label="ملخص النتائج">
+        <div class="box">
+          <h4>النتائج حسب السنة</h4>
+          <div class="bars" id="year-bars"></div>
+          <div class="bars-axis" id="year-axis"></div>
+        </div>
+        <div class="box" id="q-box">
+          <h4>أرباع مجلات النتائج</h4>
+          <div id="q-dist"></div>
+        </div>
+        <div class="box">
+          <h4>تنزيل النتائج المعروضة</h4>
+          <div class="export" data-export="results">
+            <button class="btn-quiet" data-fmt="xlsx">Excel</button>
+            <button class="btn-quiet" data-fmt="csv">CSV</button>
+            <button class="btn-quiet" data-fmt="ris" title="Zotero و Mendeley و EndNote">RIS</button>
+            <button class="btn-quiet" data-fmt="bib" title="LaTeX و Overleaf">BibTeX</button>
+          </div>
+        </div>
+      </aside>
+    </div>
+  </section>
+
+  <!-- ================= فحص المجلة ================= -->
+  <section class="panel" id="panel-journal" role="tabpanel" aria-labelledby="tab-journal" hidden>
+    <h2>فحص المجلة قبل إرسال بحثك</h2>
+    <p class="lede">اعرف هل المجلة مفهرسة في سكوبس، وربعها في كل تخصص، و CiteScore و SJR و SNIP.</p>
+    <form class="journal-form" id="journal-form">
+      <div class="field">
+        <label for="j-issn">ISSN</label>
+        <input id="j-issn" class="ltr" placeholder="0957-4174">
+      </div>
+      <div class="field">
+        <label for="j-title">أو اسم المجلة</label>
+        <input id="j-title" class="ltr" placeholder="Expert Systems with Applications">
+      </div>
+      <button class="btn" type="submit" id="j-go">افحص المجلة</button>
+    </form>
+    <div id="journal-out"></div>
+  </section>
+
+  <!-- ================= المحفوظات ================= -->
+  <section class="panel" id="panel-saved" role="tabpanel" aria-labelledby="tab-saved" hidden>
+    <h2>الأوراق المحفوظة</h2>
+    <p class="lede">تبقى محفوظة في متصفحك على هذا الجهاز. نزّلها لبرنامج إدارة المراجع متى شئت.</p>
+    <div class="export" data-export="saved" style="max-width:420px;grid-template-columns:repeat(4,1fr)">
+      <button class="btn-quiet" data-fmt="xlsx">Excel</button>
+      <button class="btn-quiet" data-fmt="csv">CSV</button>
+      <button class="btn-quiet" data-fmt="ris">RIS</button>
+      <button class="btn-quiet" data-fmt="bib">BibTeX</button>
+    </div>
+    <div id="saved-list"></div>
+  </section>
+
+  <!-- ================= المفتاح ================= -->
+  <section class="panel" id="panel-key" role="tabpanel" aria-labelledby="tab-key" hidden>
+    <h2>مفتاح سكوبس</h2>
+    <p class="lede">مفتاح مجاني من Elsevier يسمح للموقع بمعرفة هل المجلة في سكوبس وما ربعها. البحث عن الأوراق يعمل من دونه.</p>
+    <div class="key-layout">
+      <ol class="steps">
+        <li>
+          <h3>ادخل موقع مطوري Elsevier</h3>
+          <p>افتح <a href="https://dev.elsevier.com/apikey/manage" target="_blank" rel="noopener">dev.elsevier.com/apikey/manage</a> وسجّل الدخول بحساب سكوبس نفسه (البريد وكلمة المرور).</p>
+        </li>
+        <li>
+          <h3>أنشئ المفتاح</h3>
+          <p>اضغط <strong>Create API Key</strong>. في خانة الاسم اكتب أي اسم، مثل <code>Bahith</code>، وفي خانة الموقع اكتب <code>http://localhost</code>. وافق على الشروط ثم اضغط <strong>Submit</strong>.</p>
+        </li>
+        <li>
+          <h3>انسخه والصقه هنا</h3>
+          <p>يظهر المفتاح في القائمة سطراً طويلاً من حروف وأرقام. انسخه والصقه في الخانة، ثم اضغط «احفظ المفتاح».</p>
+        </li>
+      </ol>
+      <div class="key-box box">
+        <label for="key" class="field"><span>المفتاح</span></label>
+        <input id="key" type="password" placeholder="الصق المفتاح هنا" spellcheck="false" autocomplete="off">
+        <div class="row">
+          <button class="btn" id="key-save">احفظ المفتاح</button>
+          <button class="btn-quiet" id="key-show">إظهار</button>
+          <button class="btn-quiet" id="key-clear">حذف المفتاح</button>
+        </div>
+        <p class="key-state" id="key-state" aria-live="polite"></p>
+        <p class="hint">يُحفظ المفتاح في متصفحك على هذا الجهاز فقط، ولا يُرسل إلا إلى Elsevier. لا تشاركه مع غيرك، فلكل مفتاح حصة أسبوعية محدودة.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= عن المطوّرة ================= -->
+  <section class="panel" id="panel-about" role="tabpanel" aria-labelledby="tab-about" hidden>
+    <div id="about"></div>
+  </section>
+</main>
+
+<footer class="credit">
+  <div class="credit-inner" id="credit"></div>
+</footer>
+
+<div class="toast" id="toast" role="status" hidden></div>
+<script src="developer.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
