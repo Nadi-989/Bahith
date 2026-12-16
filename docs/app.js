@@ -51,19 +51,36 @@
   }
 
   // ------------------------------------------------------------------ OpenAlex
+  // OpenAlex: each visitor first uses their own free daily allowance (no key). When that runs out,
+  // the request is repeated with the site's free OpenAlex key from config.js, if one is set.
+  const OA_CACHE = new Map();
   async function openalex(path, params) {
     const qs = new URLSearchParams(params).toString();
-    let r;
-    try { r = await fetch(`${OA}/${path}?${qs}`); }
-    catch { throw new UserError("تعذّر الاتصال بقاعدة OpenAlex. تأكد من اتصالك بالإنترنت وحاول مرة أخرى."); }
-    if (r.status === 429) throw new UserError("انتهى رصيد البحث المجاني لهذا اليوم من OpenAlex على هذا الجهاز. حاول بعد ساعات أو غداً.", 429);
+    const cacheKey = `${path}?${qs}`;
+    if (OA_CACHE.has(cacheKey)) return OA_CACHE.get(cacheKey);
+    const siteKey = (window.BAHITH_CONFIG || {}).openalexKey || "";
+    const useKeyFirst = store.get("oaUseKey", "") === new Date().toISOString().slice(0, 10);
+    const call = async (withKey) => {
+      const q = withKey ? `${qs}${qs ? "&" : ""}api_key=${encodeURIComponent(siteKey)}` : qs;
+      try { return await fetch(`${OA}/${path}?${q}`); } catch { return null; }
+    };
+    let r = await call(!!siteKey && useKeyFirst);
+    if (r && r.status === 429 && siteKey && !useKeyFirst) {
+      store.set("oaUseKey", new Date().toISOString().slice(0, 10));   // remember for today
+      r = await call(true);
+    }
+    if (!r) throw new UserError("تعذّر الاتصال بقاعدة OpenAlex. تأكد من اتصالك بالإنترنت وحاول مرة أخرى.");
+    if (r.status === 429) throw new UserError("وصل البحث إلى حدّه اليومي المجاني من OpenAlex. حاول بعد ساعات أو غداً.", 429);
     if (!r.ok) {
       let msg = "";
       try { const j = await r.json(); msg = j.message || j.error || ""; } catch { /* not json */ }
       if (r.status === 400) throw new UserError("صيغة البحث غير صحيحة. تأكد من إغلاق الأقواس وعلامات التنصيص، واكتب AND و OR و NOT بأحرف كبيرة.", 400);
       throw new UserError(`ردّت OpenAlex بخطأ (${r.status}). ${msg}`.trim(), r.status);
     }
-    return r.json();
+    const data = await r.json();
+    OA_CACHE.set(cacheKey, data);
+    if (OA_CACHE.size > 200) OA_CACHE.delete(OA_CACHE.keys().next().value);
+    return data;
   }
 
   const SELECT = "id,doi,display_name,publication_year,publication_date,type,cited_by_count,authorships,primary_location,open_access,biblio,abstract_inverted_index,language";
