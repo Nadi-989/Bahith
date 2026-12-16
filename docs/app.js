@@ -133,16 +133,52 @@
     t = t.replace(/\bNOT\s+("[^"]*"|\([^)]*\)|\S+)/g, " ");
     return t.replace(/\b(AND|OR)\b/g, " ").replace(/[()"]/g, " ").replace(/\s+/g, " ").trim();
   }
-  // Required terms for the backup search: quoted phrases and plain words joined by AND.
-  // Queries using OR are left as they are (too ambiguous to check reliably).
-  function requiredTerms(text) {
-    let t = String(text || "").replace(/[“”«»]/g, '"');
-    if (/\bOR\b/.test(t)) return [];
-    t = t.replace(/\bNOT\s+("[^"]*"|\([^)]*\)|\S+)/g, " ");
-    const terms = [];
-    t = t.replace(/"([^"]+)"/g, (_, ph) => { if (ph.trim()) terms.push(ph.trim().toLowerCase()); return " "; });
-    for (const w of t.replace(/\b(AND)\b/g, " ").replace(/[()]/g, " ").split(/\s+/)) if (w.length > 1) terms.push(w.toLowerCase());
-    return terms.length > 1 || /"/.test(text) ? terms : [];
+  // Boolean query for the backup search: AND, OR, NOT, brackets and "exact phrases", checked against
+  // each paper's title and abstract. Words written next to each other count as AND.
+  function booleanMatcher(text) {
+    const src = String(text || "").replace(/[“”«»]/g, '"');
+    const toks = [];
+    const re = /"([^"]*)"|\(|\)|[^\s()"]+/g;
+    let m;
+    while ((m = re.exec(src))) {
+      if (m[1] !== undefined) { if (m[1].trim()) toks.push({ t: "term", v: m[1].trim().toLowerCase() }); }
+      else if (m[0] === "(" || m[0] === ")") toks.push({ t: m[0] });
+      else if (m[0] === "AND" || m[0] === "OR" || m[0] === "NOT") toks.push({ t: m[0] });
+      else toks.push({ t: "term", v: m[0].toLowerCase() });
+    }
+    const terms = toks.filter((x) => x.t === "term").length;
+    if (terms < 2 && !/"/.test(src) && !toks.some((x) => x.t === "NOT")) return null;
+    let i = 0;
+    const peek = () => toks[i];
+    function orExpr() {
+      let left = andExpr();
+      while (peek() && peek().t === "OR") { i++; const l = left, r = andExpr(); left = (h) => l(h) || r(h); }
+      return left;
+    }
+    function andExpr() {
+      let left = notExpr();
+      while (peek() && (peek().t === "AND" || peek().t === "NOT" || peek().t === "term" || peek().t === "(")) {
+        if (peek().t === "AND") i++;
+        const l = left, r = notExpr(); left = (h) => l(h) && r(h);
+      }
+      return left;
+    }
+    function notExpr() {
+      if (peek() && peek().t === "NOT") { i++; const e = notExpr(); return (h) => !e(h); }
+      return primary();
+    }
+    function primary() {
+      const tk = toks[i++];
+      if (!tk) throw new Error("end");
+      if (tk.t === "(") { const e = orExpr(); if (!peek() || peek().t !== ")") throw new Error("bracket"); i++; return e; }
+      if (tk.t === "term") return (h) => h.includes(tk.v);
+      throw new Error("syntax");
+    }
+    try {
+      const fn = orExpr();
+      if (i < toks.length) return null;
+      return fn;
+    } catch { return null; }
   }
   function stripTags(s) { return String(s || "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").replace(/^Abstract\s*/i, "").trim(); }
   function flattenCrossref(w) {
@@ -186,7 +222,7 @@
     else if (mode === "author") { p["query.author"] = authorName; p.rows = 1000; p.offset = 0; }
     else {
       p["query.bibliographic"] = plainQuery(text);
-      if (requiredTerms(text).length) { p.rows = 400; p.offset = 0; }
+      if (booleanMatcher(text)) { p.rows = 400; p.offset = 0; }
     }
     const from = parseInt($("#f-from").value, 10), to = parseInt($("#f-to").value, 10);
     if (from || to) {
@@ -216,9 +252,9 @@
     const minC = parseInt($("#f-cites").value, 10);
     if (minC > 0) items = items.filter((x) => x.cites >= minC);
     let total = msg["total-results"] || items.length;
-    const must = mode === "keywords" || mode === "all" || mode === "title" ? requiredTerms(text) : [];
-    if (must.length) {
-      items = items.filter((x) => { const hay = `${x.title} ${x.abstract}`.toLowerCase(); return must.every((m) => hay.includes(m)); });
+    const must = mode === "keywords" || mode === "all" || mode === "title" ? booleanMatcher(text) : null;
+    if (must) {
+      items = items.filter((x) => must(`${x.title} ${x.abstract}`.toLowerCase()));
       total = items.length;
     }
     if (authorName) {
@@ -230,7 +266,7 @@
     if ($("#f-lang").value) skipped.push("اللغة");
     if ($("#f-oa").checked) skipped.push("الوصول المفتوح");
     if ($("#f-src").value) skipped.push("نوع المصدر");
-    return { total, items, skipped, exactName: !!authorName || !!must.length };
+    return { total, items, skipped, exactName: !!authorName || !!must };
   }
 
   const SELECT = "id,doi,display_name,publication_year,publication_date,type,cited_by_count,authorships,primary_location,open_access,biblio,abstract_inverted_index,language";
