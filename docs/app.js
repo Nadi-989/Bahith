@@ -53,18 +53,10 @@
   // ------------------------------------------------------------------ OpenAlex
   async function openalex(path, params) {
     const qs = new URLSearchParams(params).toString();
-    let r = null;
-    try { r = await fetch(`${OA}/${path}?${qs}`); } catch { r = null; }
-    if (!r || r.status === 429 || r.status === 401 || r.status === 403) {
-      // رصيد المتصفح المجاني انتهى أو الاتصال المباشر فشل: نجرب عبر خادم الموقع
-      let r2 = null;
-      try { r2 = await fetch(`/api/openalex/${path}?${qs}`); } catch { r2 = null; }
-      if (r2 && r2.ok) return r2.json();
-      if ((r && r.status === 429) || (r2 && r2.status === 429)) {
-        throw new UserError("انتهى رصيد البحث المجاني لهذا اليوم من OpenAlex. حاول بعد ساعات أو غداً.", 429);
-      }
-      if (!r) throw new UserError("تعذّر الاتصال بقاعدة OpenAlex. تأكد من اتصالك بالإنترنت وحاول مرة أخرى.");
-    }
+    let r;
+    try { r = await fetch(`${OA}/${path}?${qs}`); }
+    catch { throw new UserError("تعذّر الاتصال بقاعدة OpenAlex. تأكد من اتصالك بالإنترنت وحاول مرة أخرى."); }
+    if (r.status === 429) throw new UserError("انتهى رصيد البحث المجاني لهذا اليوم من OpenAlex على هذا الجهاز. حاول بعد ساعات أو غداً.", 429);
     if (!r.ok) {
       let msg = "";
       try { const j = await r.json(); msg = j.message || j.error || ""; } catch { /* not json */ }
@@ -153,16 +145,21 @@
   // ------------------------------------------------------------------ Elsevier (Scopus)
   const getKey = () => store.get("key", "");
 
+  // Elsevier APIs support CORS for the website registered with each key, so the browser calls them directly.
+  const ELS = "https://api.elsevier.com";
   async function elsevier(path, params) {
     const key = getKey();
     if (!key) throw new UserError("nokey", "nokey");
-    const qs = new URLSearchParams(params).toString();
+    const qs = new URLSearchParams({ ...params, apiKey: key, httpAccept: "application/json" }).toString();
     let r;
     try {
-      r = await fetch(`/api/elsevier/${path}?${qs}`, { headers: { "X-ELS-APIKey": key, Accept: "application/json" } });
+      r = await fetch(`${ELS}/${path}?${qs}`);
     } catch {
-      throw new UserError("تعذّر الاتصال بخادم Elsevier. حاول مرة أخرى.", "net");
+      // The browser hides blocked responses. If this key has worked before, treat it as "not found".
+      if (store.get("elsOk", "") === key) return null;
+      throw new UserError(`رفض المتصفح الاتصال بـ Elsevier. عند إنشاء المفتاح يجب أن تكتب في خانة الموقع (Website URL) عنوان هذا الموقع: ${location.origin} . أنشئ مفتاحاً جديداً بهذا العنوان والصقه هنا.`, "cors");
     }
+    if (r.ok) store.set("elsOk", key);
     if (r.status === 404) return null;
     let body = null;
     try { body = await r.json(); } catch { /* empty */ }
@@ -450,7 +447,7 @@
           state.journals[k] = d;
           cacheSet(issns, found);
         } catch (err) {
-          if (err.code === 401 || err.code === 429 || err.code === "nokey") {
+          if (err.code === 401 || err.code === 429 || err.code === "nokey" || err.code === "cors") {
             state.journalBlocked = err.message;
             state.journalQueue = [];
             for (const key of Object.keys(state.journals)) if (state.journals[key] === null) delete state.journals[key];
@@ -920,6 +917,7 @@
   }
 
   // ------------------------------------------------------------------ init
+  if (/^https?:/.test(location.origin)) $("#site-origin").textContent = location.origin;
   setMode("keywords");
   $("#q").blur();
   updateSavedCount();
