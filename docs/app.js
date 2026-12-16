@@ -97,7 +97,7 @@
     try { r = await fetch(`${CR}/${path}${qs ? "?" + qs : ""}`); }
     catch { throw new UserError("تعذّر الاتصال بقاعدة البيانات. تأكد من اتصالك بالإنترنت وحاول مرة أخرى."); }
     if (r.status === 404) return null;
-    if (!r.ok) throw new UserError(r.status === 429 ? "الخادم مشغول الآن. انتظر دقيقة وحاول مرة أخرى." : `ردّت قاعدة البيانات بخطأ (${r.status}).`, r.status);
+    if (!r.ok) throw new UserError(r.status === 429 ? "الخادم مشغول الآن. انتظر دقيقة وحاول مرة أخرى." : "تعذّر إكمال البحث الآن. جرّب كلمات أبسط أو حاول بعد قليل.", r.status);
     const data = await r.json();
     OA_CACHE.set(key, data);
     return data;
@@ -139,7 +139,7 @@
       return { total: items.length, items, skipped: [] };
     }
     const p = { rows: PER_PAGE, offset: (page - 1) * PER_PAGE,
-      select: "DOI,title,author,container-title,ISSN,published,published-print,published-online,issued,volume,issue,page,type,is-referenced-by-count,publisher,abstract,language" };
+      select: "DOI,title,author,container-title,ISSN,published-print,published-online,issued,volume,issue,page,type,is-referenced-by-count,publisher,abstract" };
     if (mode === "author") p["query.author"] = state.authorLabel ? state.authorLabel.replace(/\s*\(.*\)$/, "") : text;
     else p["query.bibliographic"] = plainQuery(text);
     const f = [];
@@ -154,7 +154,15 @@
     if (sort === "cited_by_count:desc") { p.sort = "is-referenced-by-count"; p.order = "desc"; }
     else if (sort === "publication_date:desc") { p.sort = "published"; p.order = "desc"; }
     else if (sort === "publication_date:asc") { p.sort = "published"; p.order = "asc"; }
-    const d = await crossref("works", p);
+    let d;
+    try { d = await crossref("works", p); }
+    catch (err) {
+      if (err.code !== 400) throw err;
+      // Retry with the simplest request the service always accepts.
+      const simple = { rows: p.rows, offset: p.offset };
+      for (const k of ["query.author", "query.bibliographic"]) if (p[k]) simple[k] = p[k];
+      d = await crossref("works", simple);
+    }
     const msg = (d || {}).message || {};
     let items = (msg.items || []).map(flattenCrossref);
     const minC = parseInt($("#f-cites").value, 10);
