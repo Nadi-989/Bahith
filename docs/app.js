@@ -115,7 +115,8 @@
     const first = words[0], last = words[words.length - 1];
     if (!hit(first) || !hit(last)) return false;
     // any middle name typed must match fully or by its initial
-    return words.slice(1, -1).every((w) => name.some((n) => n === w || (n.length === 1 && n === w[0]) || (w.length === 1 && n[0] === w)) || name.length <= 2);
+    const middle = name.slice(1, -1);
+    return words.slice(1, -1).every((w) => middle.some((n) => n === w || (n.length === 1 && n === w[0]) || (w.length === 1 && n[0] === w)) || middle.length === 0);
   }
   function plainQuery(text) {
     // Crossref has no Boolean search: drop NOT terms and operators, keep the words.
