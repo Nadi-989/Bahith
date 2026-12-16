@@ -107,7 +107,7 @@
   function sameName(a, b) {
     // first name and surname must both appear in the author's name; middle names may be missing or
     // shortened (Nadia M. Hussien). Common spelling swaps are tolerated: Hussien/Hussein/Hussain, Mahmood/Mahmoud.
-    const fold = (w) => w.replace(/ie|ai|ay/g, "ei").replace(/ou|oo/g, "u").replace(/ee/g, "i");
+    const fold = (w) => w.replace(/ie/g, "ei").replace(/ou|oo/g, "u").replace(/ee/g, "i");
     const words = normName(b).split(" ").filter(Boolean).map(fold);
     const name = normName(a).split(" ").filter(Boolean).map(fold);
     if (!words.length || !name.length) return false;
@@ -115,8 +115,9 @@
     const first = words[0], last = words[words.length - 1];
     if (!hit(first) || !hit(last)) return false;
     // any middle name typed must match fully or by its initial
+    // if a middle name was typed, the author's name must carry it too (in full or as an initial)
     const middle = name.slice(1, -1);
-    return words.slice(1, -1).every((w) => middle.some((n) => n === w || (n.length === 1 && n === w[0]) || (w.length === 1 && n[0] === w)) || middle.length === 0);
+    return words.slice(1, -1).every((w) => middle.some((n) => n === w || (n.length === 1 && n === w[0]) || (w.length === 1 && n[0] === w)));
   }
   function plainQuery(text) {
     // Crossref has no Boolean search: drop NOT terms and operators, keep the words.
