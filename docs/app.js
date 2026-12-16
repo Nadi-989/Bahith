@@ -506,7 +506,7 @@
         </div>
       </article>`;
   }
-  const TYPE_AR = { review: "مراجعة", "book-chapter": "فصل كتاب", book: "كتاب", dissertation: "أطروحة", preprint: "مسودة", editorial: "افتتاحية", letter: "رسالة", dataset: "بيانات", "proceedings-article": "بحث مؤتمر", other: "أخرى", paratext: "ملحق" };
+  const TYPE_AR = { review: "مراجعة", "book-chapter": "فصل كتاب", book: "كتاب", dissertation: "أطروحة", preprint: "مسودة", editorial: "افتتاحية", letter: "رسالة", dataset: "بيانات", "proceedings-article": "بحث مؤتمر", other: "أخرى", paratext: "ملحق", "conference-abstract": "ملخص مؤتمر", erratum: "تصحيح", retraction: "سحب", "peer-review": "تحكيم", standard: "معيار", report: "تقرير" };
 
   function visibleItems() {
     if (!$("#f-scopus").checked) return state.items;
