@@ -1283,6 +1283,7 @@
           ${D.email ? `<p class="about-mail"><a href="mailto:${esc(D.email)}">${esc(D.email)}</a></p>` : ""}
         </div>
       </div>
+      <div class="about-motto"><p class="motto-main">صُنع بأيدٍ عراقية</p><p>أداة مجانية لكل الباحثين.</p><p class="motto-dua">نسأل الله أن يتقبّل منّا هذا القليل خدمةً للباحثين.</p></div>
       ${D.created ? `<p class="about-date">تاريخ الإصدار: ${esc(D.created)} (النسخة الأولى)</p>` : ""}`;
   }
 
