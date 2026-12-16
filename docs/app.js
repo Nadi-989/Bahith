@@ -111,9 +111,9 @@
     const words = normName(b).split(" ").filter(Boolean).map(fold);
     const name = normName(a).split(" ").filter(Boolean).map(fold);
     if (!words.length || !name.length) return false;
-    const hit = (w) => name.some((n) => n === w);
+    // the typed first name must be the author's first name, and the typed surname their last name
     const first = words[0], last = words[words.length - 1];
-    if (!hit(first) || !hit(last)) return false;
+    if (name[0] !== first || name[name.length - 1] !== last) return false;
     // any middle name typed must match fully or by its initial
     // if a middle name was typed, the author's name must carry it too (in full or as an initial)
     const middle = name.slice(1, -1);
