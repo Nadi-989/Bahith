@@ -133,16 +133,30 @@
     t = t.replace(/\bNOT\s+("[^"]*"|\([^)]*\)|\S+)/g, " ");
     return t.replace(/\b(AND|OR)\b/g, " ").replace(/[()"]/g, " ").replace(/\s+/g, " ").trim();
   }
+  // Required terms for the backup search: quoted phrases and plain words joined by AND.
+  // Queries using OR are left as they are (too ambiguous to check reliably).
+  function requiredTerms(text) {
+    let t = String(text || "").replace(/[“”«»]/g, '"');
+    if (/\bOR\b/.test(t)) return [];
+    t = t.replace(/\bNOT\s+("[^"]*"|\([^)]*\)|\S+)/g, " ");
+    const terms = [];
+    t = t.replace(/"([^"]+)"/g, (_, ph) => { if (ph.trim()) terms.push(ph.trim().toLowerCase()); return " "; });
+    for (const w of t.replace(/\b(AND)\b/g, " ").replace(/[()]/g, " ").split(/\s+/)) if (w.length > 1) terms.push(w.toLowerCase());
+    return terms.length > 1 || /"/.test(text) ? terms : [];
+  }
   function stripTags(s) { return String(s || "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").replace(/^Abstract\s*/i, "").trim(); }
   function flattenCrossref(w) {
     const dp = ((w.published || w["published-print"] || w["published-online"] || w.issued || {})["date-parts"] || [[]])[0] || [];
     const affs = [];
-    for (const a of w.author || []) for (const af of a.affiliation || []) if (af.name) affs.push(af.name);
+    for (const a of w.author || []) {
+      for (const af of a.affiliation || []) if (af.name) affs.push(af.name);
+      if (!a.family && !a.given && a.name) affs.push(a.name);   // organisations listed as authors
+    }
     const doi = cleanDoi(w.DOI);
     return {
       id: "cr-" + doi,
       title: (w.title || [])[0] || "(بلا عنوان)",
-      authors: (w.author || []).map((a) => [a.given, a.family].filter(Boolean).join(" ") || a.name).filter(Boolean),
+      authors: [...new Set((w.author || []).filter((a) => a.family || a.given).map((a) => [a.given, a.family].filter(Boolean).join(" ")))],
       year: dp[0] || "",
       date: dp.filter(Boolean).join("-"),
       source: (w["container-title"] || [])[0] || "",
@@ -170,7 +184,10 @@
     const authorName = mode === "author" && !orcid ? (state.authorLabel ? state.authorLabel.replace(/\s*\(.*\)$/, "") : text) : "";
     if (orcid) f.push(`orcid:https://orcid.org/${orcid.toUpperCase()}`);
     else if (mode === "author") { p["query.author"] = authorName; p.rows = 1000; p.offset = 0; }
-    else p["query.bibliographic"] = plainQuery(text);
+    else {
+      p["query.bibliographic"] = plainQuery(text);
+      if (requiredTerms(text).length) { p.rows = 400; p.offset = 0; }
+    }
     const from = parseInt($("#f-from").value, 10), to = parseInt($("#f-to").value, 10);
     if (from || to) {
       const lo = Math.min(from || 1900, to || 2100), hi = Math.max(from || 1900, to || 2100);
@@ -199,6 +216,11 @@
     const minC = parseInt($("#f-cites").value, 10);
     if (minC > 0) items = items.filter((x) => x.cites >= minC);
     let total = msg["total-results"] || items.length;
+    const must = mode === "keywords" || mode === "all" || mode === "title" ? requiredTerms(text) : [];
+    if (must.length) {
+      items = items.filter((x) => { const hay = `${x.title} ${x.abstract}`.toLowerCase(); return must.every((m) => hay.includes(m)); });
+      total = items.length;
+    }
     if (authorName) {
       items = items.filter((x) => x.authors.some((a) => sameName(a, authorName)));
       total = items.length;
@@ -208,7 +230,7 @@
     if ($("#f-lang").value) skipped.push("اللغة");
     if ($("#f-oa").checked) skipped.push("الوصول المفتوح");
     if ($("#f-src").value) skipped.push("نوع المصدر");
-    return { total, items, skipped, exactName: !!authorName };
+    return { total, items, skipped, exactName: !!authorName || !!must.length };
   }
 
   const SELECT = "id,doi,display_name,publication_year,publication_date,type,cited_by_count,authorships,primary_location,open_access,biblio,abstract_inverted_index,language";
@@ -588,7 +610,9 @@
         ({ items, total, skipped, exactName } = await crossrefSearch(state.mode, state.text, page));
         if (exactName) {
           state.noMore = true;
-          if (page === 1 && !items.length) notice("لم نجد بحوثاً بهذا الاسم بالضبط الآن. اكتب الاسم كما يظهر في بحوثك، أو الصق رقم ORCID فهو الأدق.");
+          if (page === 1 && !items.length) notice(state.mode === "author"
+            ? "لم نجد بحوثاً بهذا الاسم بالضبط الآن. اكتب الاسم كما يظهر في بحوثك، أو الصق رقم ORCID فهو الأدق."
+            : "لم نجد نتائج تحتوي كل الكلمات والعبارات المطلوبة في عناوينها أو ملخصاتها. جرّب كلمات أقل، أو أزل علامات التنصيص.");
         }
         if (page === 1 && skipped.length) notice(`فلتر ${skipped.join(" و")} غير متاح مؤقتاً في هذا البحث، فظهرت النتائج من دونه. بقية الفلاتر مطبّقة.`);
       }
