@@ -635,6 +635,13 @@
           const data = await openalex("works", params);
           items = (data.results || []).map(flatten);
           total = (data.meta || {}).count || 0;
+          // a typed name (not picked from the list, not an ORCID): keep only papers where one author really has that name
+          if (state.mode === "author" && !state.authorId && !ORCID_RE.test(state.text)) {
+            const apiTotal = total;
+            items = items.filter((x) => x.authors.some((a) => sameName(a, state.text)));
+            total = (page === 1 ? 0 : state.items.length) + items.length;
+            state.noMore = page * (params.per_page || PER_PAGE) >= apiTotal;
+          }
         } catch (err) {
           if (err.code !== 429) throw err;
           store.set("backup", today());
