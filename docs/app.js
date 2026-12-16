@@ -105,11 +105,17 @@
   const ORCID_RE = /(\d{4}-\d{4}-\d{4}-\d{3}[\dXx])/;
   const normName = (n) => String(n || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z\s]/g, " ").replace(/\s+/g, " ").trim();
   function sameName(a, b) {
-    // every word typed must appear in the author's name (tolerating ie/ei and oo/ou spelling swaps)
-    const fold = (w) => w.replace(/ie/g, "ei").replace(/ou/g, "oo");
+    // first name and surname must both appear in the author's name; middle names may be missing or
+    // shortened (Nadia M. Hussien). Common spelling swaps are tolerated: Hussien/Hussein/Hussain, Mahmood/Mahmoud.
+    const fold = (w) => w.replace(/ie|ai|ay/g, "ei").replace(/ou|oo/g, "u").replace(/ee/g, "i");
     const words = normName(b).split(" ").filter((w) => w.length > 1).map(fold);
-    const name = normName(a).split(" ").map(fold);
-    return words.length > 0 && words.every((w) => name.some((n) => n === w || (w.length > 2 && n.startsWith(w))));
+    const name = normName(a).split(" ").filter(Boolean).map(fold);
+    if (!words.length || !name.length) return false;
+    const hit = (w) => name.some((n) => n === w);
+    const first = words[0], last = words[words.length - 1];
+    if (!hit(first) || !hit(last)) return false;
+    // any middle name typed must match fully or by its initial
+    return words.slice(1, -1).every((w) => name.some((n) => n === w || (n.length === 1 && n === w[0])) || name.length <= 2);
   }
   function plainQuery(text) {
     // Crossref has no Boolean search: drop NOT terms and operators, keep the words.
@@ -153,7 +159,7 @@
     const orcid = mode === "author" && (String(text).match(ORCID_RE) || [])[1];
     const authorName = mode === "author" && !orcid ? (state.authorLabel ? state.authorLabel.replace(/\s*\(.*\)$/, "") : text) : "";
     if (orcid) f.push(`orcid:https://orcid.org/${orcid.toUpperCase()}`);
-    else if (mode === "author") p["query.author"] = authorName;
+    else if (mode === "author") { p["query.author"] = authorName; p.rows = 1000; p.offset = 0; }
     else p["query.bibliographic"] = plainQuery(text);
     const from = parseInt($("#f-from").value, 10), to = parseInt($("#f-to").value, 10);
     if (from || to) {
@@ -218,7 +224,11 @@
     else if (mode === "author") {
       const o = (String(text).match(ORCID_RE) || [])[1];
       if (o) f.push(`authorships.author.orcid:https://orcid.org/${o.toUpperCase()}`);
-      else f.push(`raw_author_name.search:"${normName(text)}"`);
+      else {
+        const w = normName(text).split(" ");
+        f.push(`raw_author_name.search:${w[0]} ${w[w.length - 1]}`);
+        p.per_page = 200;
+      }
     }
 
     const from = parseInt($("#f-from").value, 10), to = parseInt($("#f-to").value, 10);
