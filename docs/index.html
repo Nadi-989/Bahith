@@ -7,8 +7,8 @@
 <meta name="description" content="ابحث عن الأوراق العلمية واطّلع على تفاصيلها.">
 <meta name="theme-color" content="#1d3a8f">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="fonts.css?v=20261216h">
-<link rel="stylesheet" href="styles.css?v=20261216h">
+<link rel="stylesheet" href="fonts.css?v=20261216j">
+<link rel="stylesheet" href="styles.css?v=20261216j">
 </head>
 <body>
 <header class="masthead">
@@ -21,7 +21,7 @@
       <button class="tab" role="tab" id="tab-search" aria-controls="panel-search" data-tab="search">البحث عن الأوراق</button>
       <button class="tab" role="tab" id="tab-journal" aria-controls="panel-journal" data-tab="journal">فحص المجلة</button>
       <button class="tab" role="tab" id="tab-saved" aria-controls="panel-saved" data-tab="saved">المحفوظات<span class="count" id="saved-count" hidden>0</span></button>
-      <button class="tab" role="tab" id="tab-key" aria-controls="panel-key" data-tab="key">مفتاح سكوبس</button>
+      <button class="tab" role="tab" id="tab-key" aria-controls="panel-key" data-tab="key">إرشادات قبل الاستخدام</button>
       <button class="tab" role="tab" id="tab-about" aria-controls="panel-about" data-tab="about">من نحن</button>
     </nav>
   </div>
@@ -188,7 +188,22 @@
 
   <!-- ================= المفتاح ================= -->
   <section class="panel" id="panel-key" role="tabpanel" aria-labelledby="tab-key" hidden>
-    <h2>مفتاح سكوبس</h2>
+    <h2>إرشادات قبل الاستخدام</h2>
+    <p class="lede">اقرأ هذه الإرشادات قبل أن تبدأ البحث، فهي تساعدك على الوصول إلى نتائج أدق.</p>
+    <h3 class="steps-title">كيف تبحث</h3>
+    <div class="guide box">
+      <ul>
+        <li><strong>كلمات مفتاحية:</strong> اكتب كلمتين أو ثلاثاً بالإنجليزية تصف موضوعك، مثل <code>deep learning medical images</code>. الكلمة الواحدة تعطي نتائج عامة جداً.</li>
+        <li><strong>أدوات الربط:</strong> اكتب <code>AND</code> و <code>OR</code> و <code>NOT</code> بأحرف كبيرة، وضع العبارة بين علامتي تنصيص لتُطابق كما هي، مثل <code>"water quality" AND Iraq NOT groundwater</code>.</li>
+        <li><strong>عنوان البحث:</strong> الصق العنوان كاملاً أو جزءاً منه للوصول إلى ورقة بعينها.</li>
+        <li><strong>المؤلف:</strong> اكتب الاسم بالإنجليزية واختر الشخص الصحيح من القائمة.</li>
+        <li><strong>DOI:</strong> الصق رقم DOI للوصول إلى الورقة مباشرة.</li>
+        <li><strong>تضييق النتائج:</strong> حدّد السنوات ونوع الوثيقة ودولة المؤلف، ورتّب النتائج حسب الأكثر اقتباساً أو الأحدث.</li>
+        <li><strong>الربع بجانب كل ورقة:</strong> Q1 أعلى تصنيف ثم Q2 ثم Q3 ثم Q4. «غير مصنفة» تعني أن المجلة غير موجودة في التصنيف.</li>
+        <li><strong>الحفظ والتنزيل:</strong> احفظ الأوراق التي تهمك، ثم نزّلها من «المحفوظات» بصيغة Excel أو RIS لبرامج المراجع مثل Zotero و Mendeley و EndNote.</li>
+      </ul>
+    </div>
+    <h3 class="steps-title">مفتاح سكوبس (اختياري)</h3>
     <p class="lede">الموقع يعمل من دون مفتاح، والمفتاح المجاني من Elsevier يضيف بيانات سكوبس الرسمية.</p>
     <div class="compare">
       <div class="box">
@@ -250,8 +265,8 @@
 </footer>
 
 <div class="toast" id="toast" role="status" hidden></div>
-<script src="config.js?v=20261216h"></script>
-<script src="developer.js?v=20261216h"></script>
-<script src="app.js?v=20261216h"></script>
+<script src="config.js?v=20261216j"></script>
+<script src="developer.js?v=20261216j"></script>
+<script src="app.js?v=20261216j"></script>
 </body>
 </html>

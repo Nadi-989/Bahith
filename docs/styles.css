@@ -372,3 +372,9 @@ a.btn-quiet { text-decoration: none; display: inline-flex; align-items: center; 
 .key-box input { font-family: var(--font); letter-spacing: .02em; }
 .key-box input::placeholder { direction: rtl; text-align: right; letter-spacing: 0; }
 .abstract { max-width: none; }
+
+.guide { max-width: 900px; margin-bottom: 32px; }
+.guide ul { margin: 0; padding-inline-start: 20px; }
+.guide li { margin-bottom: 10px; color: var(--ink-soft); }
+.guide li strong { color: var(--ink); }
+.guide code { background: #e9edf6; padding: 1px 6px; border-radius: 4px; direction: ltr; unicode-bidi: isolate; color: var(--ink); }
